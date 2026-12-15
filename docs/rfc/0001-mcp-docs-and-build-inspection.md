@@ -318,6 +318,11 @@ The demo exercises these four, smallest first. Each one becomes a section of the
 The phases run as separate Claude Code sessions, because MCP servers load at session start.
 Each phase ends with something that can be checked.
 
+Session A, the one that wrote this RFC, runs Phases 0 and 1 and then starts Sessions B
+and C in the Claude desktop app, each with its phase's instructions. The user's part is
+to approve the project MCP servers when Session B first starts, and to check each
+session's result when it reports back.
+
 | Phase | Session | Work | Done when |
 |---|---|---|---|
 | 0 Preflight | A | Bump the five places in [Zephyr version](#zephyr-version) to v4.4.2. Run the [build command](#build-command) on the existing `apps/emul-shell-gpio` for `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild`, and run Twister on `apps/` | Both builds and Twister pass on v4.4.2. Commit the bump |
@@ -333,7 +338,7 @@ RFC's guesses.
 ## Acceptance
 
 - `west twister -T apps/ -p native_sim -O /tmp/tw --clobber-output` passes on v4.4.2,
-  with the summary line pasted into the PR.
+  locally, and the `tests.yml` run on GitHub passes for the same commit.
 - `esp32s3_devkitc/esp32s3/procpu --no-sysbuild` builds.
 - `clang-format` 20.1.8 with `--dry-run --Werror` passes on every C and C++ file.
 - `/mcp` in a fresh session shows `context7` and `zephyr-tree` connected.
@@ -357,3 +362,8 @@ RFC's guesses.
    returned HTTP 200. context7 is pinned to v4.4.0, its closest indexed tag.
 3. The Zephyr version is pinned to v4.4.2 in the five places listed under
    [Zephyr version](#zephyr-version).
+4. Session A starts Sessions B and C itself, so the user approves and reviews but does not
+   type the phase instructions. The guide from Phase 5 still has to work for someone
+   driving every phase by hand.
+5. The repo is on GitHub, and git pushes over SSH. CI runs on every push, so the
+   Twister summary for acceptance comes from the `tests.yml` run.
