@@ -1,0 +1,18 @@
+# 4-space indentation and 100 columns, unlike Zephyr upstream (tabs). CI checks it. To reformat:
+#   git ls-files '*.c' '*.h' '*.cpp' '*.hpp' | xargs clang-format -i
+---
+Language: Cpp
+BasedOnStyle: LLVM
+
+IndentWidth: 4
+UseTab: Never
+ColumnLimit: 100
+
+BreakBeforeBraces: Linux
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+
+PointerAlignment: Right
+FixNamespaceComments: true
+SortIncludes: false

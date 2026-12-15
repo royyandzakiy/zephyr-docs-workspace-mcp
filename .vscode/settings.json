@@ -1,0 +1,24 @@
+{
+    // Format on save with clangd, which reads .clang-format.
+    "[cpp]": {
+        "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
+        "editor.formatOnSave": true
+    },
+    "[c]": {
+        "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
+        "editor.formatOnSave": true
+    },
+    "editor.insertSpaces": true,
+    "editor.tabSize": 4,
+    "editor.detectIndentation": false,
+
+    "files.associations": {
+        "*.conf": "kconfig",
+        "*.defaults": "kconfig"
+    },
+
+    "nrf-connect.applications": [
+        "${workspaceFolder}/apps/emul-shell-gpio",
+        "${workspaceFolder}/apps/renode-test"
+    ]
+}

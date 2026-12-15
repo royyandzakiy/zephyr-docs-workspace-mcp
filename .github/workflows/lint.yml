@@ -1,0 +1,23 @@
+# Checks every C and C++ file against .clang-format. No Zephyr needed, so no container.
+
+name: Lint
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  clang-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pinned from PyPI rather than the runner's apt one, whose version drifts with the
+      # image and formats some lines differently.
+      - name: Install clang-format
+        run: pipx install clang-format==20.1.8
+
+      - name: clang-format
+        run: git ls-files '*.c' '*.h' '*.cpp' '*.hpp' | xargs -r clang-format --dry-run --Werror
