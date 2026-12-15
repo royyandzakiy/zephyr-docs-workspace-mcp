@@ -41,8 +41,10 @@ These are the only manual steps, all done once.
    with "Connection closed" and gives no other reason.
 2. **Claude Code is already signed in.** Nothing else needs a login. The images below are
    public, so Docker Hub and GHCR pulls work anonymously.
-3. **A context7 API key is optional.** context7 works without one, with a lower rate
-   limit. To add one later:
+3. **A context7 API key is optional.** context7 works without one, at a rate limit it
+   calls "low" and gives no number for. A free key allows 1,000 calls a month, then 20 a
+   day once that runs out (context7.com/plans, read 2026-12-15). This demo needs a few
+   dozen calls, so start without a key and add one if you hit HTTP 429. To add one:
    1. Create a key in the context7 dashboard at `context7.com`.
    2. Store it as a Windows user environment variable, never in a file in this repo:
       ```powershell
@@ -152,9 +154,10 @@ version while the build uses another, and nothing fails loudly when that happens
 - The server is named `zephyr-tree` so that it does not collide with the broken
   user-level `zephyr-docs` entry.
 - context7 starts without a key. An empty key header might be rejected instead of being
-  treated as no key, so the header is only added once a key exists:
+  treated as no key, so the header is only added once a key exists. The README of
+  `upstash/context7` gives the format as a bearer token:
   ```json
-  "headers": { "CONTEXT7_API_KEY": "${CONTEXT7_API_KEY}" }
+  "headers": { "Authorization": "Bearer ${CONTEXT7_API_KEY}" }
   ```
 - `mcp/filesystem` is the reference filesystem server published on Docker Hub.
 
@@ -173,12 +176,18 @@ they have not run yet. Phase 2 is where they get proven.
 
 ### Why both servers
 
-context7 is quick to search and covers the whole Zephyr docs site. As far as I know it
-indexes Zephyr's `main` branch, so it can describe APIs newer than v4.4.2. `zephyr-tree`
-is slower to browse but is exactly the tree the build uses. The rule is to find the API
-in context7, then confirm the signature, binding or board file in `zephyr-tree`. Keep
-the second step even when context7 looks certain, because a version mismatch looks
-exactly like a correct answer.
+context7 is quick to search and covers the whole Zephyr docs site. Its tools are
+`resolve-library-id` and `query-docs`. A version can be asked for in the library ID, as
+`/zephyrproject-rtos/zephyr/v4.4.2`. If that tag isn't indexed, context7 still answers,
+from "a newer release of the same line, or the library's current documentation", and
+reports which version it served (context7.com/docs/api-guide, read 2026-12-15).
+
+So context7 can still answer from a newer Zephyr than the build uses, and say so in a
+field that is easy to miss. `zephyr-tree` is slower to browse but is exactly the tree the
+build uses. The rule is to ask context7 with the pinned ID, then confirm the signature,
+binding or board file in `zephyr-tree`. Keep the second step even when context7 looks
+certain, because a version mismatch looks exactly like a correct answer. Phase 2 checks
+whether v4.4.2 is indexed.
 
 ### Build command
 
@@ -266,9 +275,10 @@ Phase 3 appends this section after "House style", and nothing above it changes:
 Zephyr moves fast and memory is often a version behind. This repo builds against
 v4.4.2. Before writing firmware code:
 
-- **APIs and Kconfig:** ask `context7` for library `/zephyrproject-rtos/zephyr`, then
-  confirm the exact signature in `zephyr-tree` under `include/`. context7 may describe
-  a newer Zephyr than v4.4.2, so the `zephyr-tree` check is not optional.
+- **APIs and Kconfig:** ask `context7` for library `/zephyrproject-rtos/zephyr/v4.4.2`,
+  then confirm the exact signature in `zephyr-tree` under `include/`. context7 falls
+  back to newer docs when a version isn't indexed, so the `zephyr-tree` check is not
+  optional.
 - **Devicetree bindings:** read the binding YAML in `zephyr-tree` under `dts/bindings/`.
   The Windows tree in `~/zephyrproject` is older, so don't use it.
 - **Board files:** read them in `zephyr-tree` under `boards/` before writing an overlay.
@@ -306,8 +316,8 @@ Each phase ends with something that can be checked.
 | Phase | Session | Work | Done when |
 |---|---|---|---|
 | 0 Preflight | A | Bump the five places in [Zephyr version](#zephyr-version) to v4.4.2. Run the [build command](#build-command) on the existing `apps/emul-shell-gpio` for `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild`, and run Twister on `apps/` | Both builds and Twister pass on v4.4.2. Commit the bump |
-| 1 Config | A | Ask before each image pull in [Before you start](#before-you-start). Write `.mcp.json`. Ask before removing the user-level `zephyr-docs` entry | File written, images pulled |
-| 2 MCP smoke test | B (new) | Approve the project servers. `/mcp` shows both connected. One context7 query and one `zephyr-tree` file read | Both return real content |
+| 1 Config | A | Ask before each image pull in [Before you start](#before-you-start). Write `.mcp.json`. Remove the broken user-level `zephyr-docs` entry with `claude mcp remove zephyr-docs -s user` | File written, images pulled |
+| 2 MCP smoke test | B (new) | Approve the project servers. `/mcp` shows both connected. One context7 query for `/zephyrproject-rtos/zephyr/v4.4.2`, noting which version it served, and one `zephyr-tree` file read | Both return real content, and the served context7 version is recorded |
 | 3 Build the app | B | U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
 | 4 Inspect | B | U3 and U4 | The report matches the files. The U4 cause is named correctly |
 | 5 Guide | C (new) | Write `docs/guides/mcp-workflow.md` from what actually ran in Phases 0 to 4, including the version bump checklist and the Linux ownership note. Then follow it in a fresh session as a check | A fresh session follows the guide and reaches Phase 4's result without help |
@@ -333,8 +343,10 @@ RFC's guesses.
 - Adding `mcp_demo` to the `build.yml` board matrix.
 - Updating `~/zephyrproject` on Windows.
 
-## Open questions
+## Decisions
 
-1. Should the broken user-level `zephyr-docs` server be removed or fixed? It lives in
-   `~/.claude.json`, outside this repo. I don't know what `zephyr-mcp-server` is or
-   whether it is published. Removing it is the default unless you say otherwise.
+1. The broken user-level `zephyr-docs` server is removed in Phase 1, not fixed. It
+   lives in `~/.claude.json`, outside this repo, and `zephyr-tree` replaces it.
+2. context7 starts without an API key.
+3. The Zephyr version is pinned to v4.4.2 in the five places listed under
+   [Zephyr version](#zephyr-version).
