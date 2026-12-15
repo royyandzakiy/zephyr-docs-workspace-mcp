@@ -16,7 +16,7 @@ docker ps --format '{{.ID}}\t{{.Image}}'
 ```
 
 ```bash
-docker exec <id> bash -lc 'cd /workspaces/zephyr-project-template && west twister -T apps/ -p native_sim -O /tmp/tw --clobber-output'
+docker exec <id> bash -lc 'cd /workspaces/zephyr-docs-workspace-mcp && west twister -T apps/ -p native_sim -O /tmp/tw --clobber-output'
 ```
 
 Always pass `-O /tmp/<name> --clobber-output`. Twister rotates `twister-out/` on every

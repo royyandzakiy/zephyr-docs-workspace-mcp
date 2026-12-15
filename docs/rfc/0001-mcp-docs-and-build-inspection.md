@@ -5,6 +5,7 @@
 | Status | Draft |
 | Date | 2026-12-15 |
 | Scope | this repo only, plus one user-level cleanup that needs approval |
+| Zephyr | v4.4.2, Zephyr SDK 1.0.1 |
 
 ## Goal
 
@@ -19,16 +20,47 @@ stays small.
 
 ### Constraint: Windows runs only Claude Code and Docker Desktop
 
-Everything else runs in a container: the build, the MCP servers and any fallback. Nothing
-gets installed on Windows, and no Windows Node, Python, west or Zephyr tree is used, even
-where one exists. Claude Code stays on Windows. It starts the containers and reads build
-output through the bind mount with its own tools.
+Everything else runs in a container: the build, formatting, the MCP servers and any
+fallback. Nothing gets installed on Windows, and no Windows Node, Python, west, clang-format
+or Zephyr tree is used, even where one exists. Claude Code stays on Windows. It starts the
+containers and reads build output through the bind mount with its own tools.
 
 | Runs on Windows | Runs in Docker |
 |---|---|
 | Claude Code (VS Code extension or desktop app) | `west build`, Twister, `native_sim` runs |
 | Docker Desktop | `zephyr-tree` filesystem MCP server |
+| | `clang-format` at the version CI pins |
 | | context7 fallback, if the hosted endpoint fails |
+
+## Before you start
+
+These are the only manual steps, all done once.
+
+1. **Start Docker Desktop before opening Claude Code.** `zephyr-tree` is a `docker run`
+   that Claude Code launches at session start. If Docker is not up, the server fails
+   with "Connection closed" and gives no other reason.
+2. **Claude Code is already signed in.** Nothing else needs a login. The images below are
+   public, so Docker Hub and GHCR pulls work anonymously.
+3. **A context7 API key is optional.** context7 works without one, with a lower rate
+   limit. To add one later:
+   1. Create a key in the context7 dashboard at `context7.com`.
+   2. Store it as a Windows user environment variable, never in a file in this repo:
+      ```powershell
+      [Environment]::SetEnvironmentVariable("CONTEXT7_API_KEY", "<key>", "User")
+      ```
+   3. Restart VS Code or the desktop app so that Claude Code sees the variable.
+   4. Add the `headers` block shown under [MCP servers](#mcp-servers).
+4. **Approve the pulls when Claude asks.** Phase 1 asks before each one:
+
+   | Image | Used for | Already on this machine |
+   |---|---|---|
+   | `ghcr.io/royyandzakiy/zephyr-devcontainer-devel:z4.4.2-sdk1.0.1` | builds, Twister | yes |
+   | `mcp/filesystem` | `zephyr-tree` server | no |
+   | `python:3.12-slim` | pinned `clang-format` | no |
+   | `node:22-alpine` | context7 fallback, only if needed | no |
+
+5. **Approve the project MCP servers** the first time a session in this repo starts.
+   Claude Code asks once for servers listed in `.mcp.json`.
 
 ## What the machine looks like today
 
@@ -36,26 +68,30 @@ Checked on 2026-12-15 with shell commands. The "Source" column says how.
 
 | Finding | Source |
 |---|---|
-| The repo builds inside the `zephyr-devcontainer-devel:z4.4.0-sdk1.0.1` image. Zephyr v4.4.0 lives in the `zephyr-sdks` Docker volume at `/workdir/zephyr-sdks/v4.4.0/zephyr`. | `.devcontainer/devcontainer.json` |
+| The repo builds inside the `zephyr-devcontainer-devel` image. The Zephyr trees live in the `zephyr-sdks` Docker volume, which holds v4.2.2, v4.4.0 and v4.4.2 under `/workdir/zephyr-sdks/`. | `.devcontainer/devcontainer.json`, volume listing |
+| The devcontainer and both CI workflows currently use `z4.4.0-sdk1.0.1`. The `z4.4.2-sdk1.0.1` tags exist for both the devel and CI images. | repo files, `docker manifest inspect` |
+| v4.4.2 in the volume has its ESP32 blobs (`modules/hal/espressif/zephyr/blobs`) and uses the same SDK 1.0.1 toolchain. | volume listing |
 | The image itself does not set `ZEPHYR_BASE`. The devcontainer sets it through `containerEnv`, so a plain `docker run` must pass it with `-e`. | `docker image inspect` |
-| No container for this repo is running. The one running container (`opencode-eval-zephyr`) belongs to another project and does not mount this repo. | `docker ps`, `docker inspect` |
+| No container for this repo is running. The one running container belongs to another project and does not mount this repo. | `docker ps`, `docker inspect` |
 | A second Zephyr tree exists on Windows at `~/zephyrproject/zephyr`, but it is v4.1.99. Its docs and bindings do not match what this repo builds against. | `VERSION` file |
-| The container has no Node.js, so an `npx` MCP server cannot run inside it. Windows has Node at `C:\Program Files\nodejs`. | `which node` |
-| `esp32s3_devkitm` does not exist in Zephyr v4.4.0. Only `esp32s3_devkitc` and `esp32s3_eye` do. On v4.1.99 the DevKitM defines `sw0` but no `led0`. | `ls boards/espressif` in the container |
+| The image has no Node.js, so an `npx` MCP server cannot run inside it. | `which node` |
+| The image ships `clang-format` 18.1.3. CI's lint job pins 20.1.8, which can format some lines differently. | `clang-format --version`, `lint.yml` |
+| `tests.yml` runs `west twister -T apps/ -p native_sim` on every push, so any `sample.yaml` or `testcase.yaml` under `apps/` joins CI. | `tests.yml` |
+| `esp32s3_devkitm` does not exist in Zephyr v4.4. Only `esp32s3_devkitc` and `esp32s3_eye` do. On v4.1.99 the DevKitM defines `sw0` but no `led0`. | `ls boards/espressif` in the container (v4.4.0) |
 | The repo already targets `esp32s3_devkitc/esp32s3/procpu` with an external LED on GPIO14 (`apps/emul-shell-gpio/boards/`). CI builds it with `--no-sysbuild`. | repo files, `build.yml` |
 | `native_sim` with a `zephyr,gpio-emul` controller is the repo's pattern for running GPIO code without hardware. | `apps/emul-shell-gpio/boards/native_sim_native.overlay` |
 | `gpio-leds.yaml` is at `dts/bindings/led/`, not `dts/bindings/gpio/`. `struct gpio_dt_spec` has `port`, `pin` and `dt_flags`, in `include/zephyr/drivers/gpio.h`. | v4.4.0 tree in the container |
 | A user-level MCP server `zephyr-docs` is configured as `"command": "npx zephyr-mcp-server"` with no args. That command string cannot start on Windows, which matches the "Connection closed" error seen at session start. | `~/.claude.json` |
-| There is no `.mcp.json` and no `.claude/` folder in the repo yet. | `ls` |
+| `CLAUDE.md` told Claude to `cd /workspaces/zephyr-project-template`, the template's folder name. Fixed in the same commit as this revision of the RFC. | `CLAUDE.md` |
 
 ## Changes from the original plan
 
 | Original plan | Problem | This RFC |
 |---|---|---|
-| Point a filesystem MCP server at a Windows `ZEPHYR_BASE` | The only Windows tree is v4.1.99, and v4.4.0 lives in a Docker volume Windows cannot read directly | Run the filesystem server as a Docker container that mounts the `zephyr-sdks` volume read-only |
+| Point a filesystem MCP server at a Windows `ZEPHYR_BASE` | The only Windows tree is v4.1.99, and the real trees live in a Docker volume Windows cannot read directly | Run the filesystem server as a Docker container that mounts the `zephyr-sdks` volume read-only |
 | Include the repo folder in the filesystem server | Claude Code reads repo files with its own tools already | Leave the repo out of the server. It serves only the Zephyr tree |
 | `context7` through `cmd /c npx` | Needs Node on Windows, which breaks the Docker-only constraint | Use context7's hosted HTTP endpoint. The fallback runs `npx` in a `node` container |
-| Board `esp32s3_devkitm` | Not in v4.4.0, and has no `led0` | `esp32s3_devkitc/esp32s3/procpu`, reusing the repo's GPIO14 overlay |
+| Board `esp32s3_devkitm` | Not in v4.4, and has no `led0` | `esp32s3_devkitc/esp32s3/procpu`, reusing the repo's GPIO14 overlay |
 | `qemu_x86` fallback | Has no `led0`, so `DT_ALIAS(led0)` fails to compile | `native_sim/native` with `gpio-emul`, which the repo already uses and which actually runs |
 | "`led0` alias or `zephyr,user`" | Each needs different code | `led0` alias only, matching the other apps |
 | `west build` with no `-d` | Output lands wherever it is run from, but the checks look in `apps/mcp_demo/build` | Always pass `-d apps/mcp_demo/build_<board>` |
@@ -64,6 +100,27 @@ Checked on 2026-12-15 with shell commands. The "Source" column says how.
 | `debug-overlay.conf` mentioned but unused | Unclear whether it goes into the build | Not used for the demo. The guide shows it as an optional `-DEXTRA_CONF_FILE` |
 
 ## Design
+
+### Zephyr version
+
+The repo moves from v4.4.0 to v4.4.2. It is a patch release on the same minor version and
+the same SDK 1.0.1, its tree and ESP32 blobs are already in the volume, and both the devel
+and CI images exist for it. The demo then gets the latest fixes on the 4.4 line, with no
+API changes to chase.
+
+The version is written in five places, and a bump has to change all of them in one
+commit:
+
+| Place | What holds the version |
+|---|---|
+| `.devcontainer/devcontainer.json` | image tag, `ZEPHYR_BASE` |
+| `.github/workflows/build.yml` | CI image tag |
+| `.github/workflows/tests.yml` | CI image tag |
+| `.mcp.json` | `zephyr-tree` mount paths |
+| `CLAUDE.md` | the "Looking things up" section |
+
+The guide repeats this table as its bump checklist. A missed entry serves docs from one
+version while the build uses another, and nothing fails loudly when that happens.
 
 ### MCP servers
 
@@ -74,10 +131,7 @@ Checked on 2026-12-15 with shell commands. The "Source" column says how.
   "mcpServers": {
     "context7": {
       "type": "http",
-      "url": "https://mcp.context7.com/mcp",
-      "headers": {
-        "CONTEXT7_API_KEY": "${CONTEXT7_API_KEY:-}"
-      }
+      "url": "https://mcp.context7.com/mcp"
     },
     "zephyr-tree": {
       "command": "docker",
@@ -85,10 +139,10 @@ Checked on 2026-12-15 with shell commands. The "Source" column says how.
         "run", "-i", "--rm",
         "--mount", "type=volume,src=zephyr-sdks,dst=/sdks,readonly",
         "mcp/filesystem",
-        "/sdks/v4.4.0/zephyr/doc",
-        "/sdks/v4.4.0/zephyr/include",
-        "/sdks/v4.4.0/zephyr/dts/bindings",
-        "/sdks/v4.4.0/zephyr/boards"
+        "/sdks/v4.4.2/zephyr/doc",
+        "/sdks/v4.4.2/zephyr/include",
+        "/sdks/v4.4.2/zephyr/dts/bindings",
+        "/sdks/v4.4.2/zephyr/boards"
       ]
     }
   }
@@ -97,12 +151,12 @@ Checked on 2026-12-15 with shell commands. The "Source" column says how.
 
 - The server is named `zephyr-tree` so that it does not collide with the broken
   user-level `zephyr-docs` entry.
-- The context7 API key is optional. Without one, context7 rate-limits harder. The key
-  comes from an environment variable and never goes in the file.
-- The `zephyr-tree` server is pinned to v4.4.0, the same version as the devcontainer
-  image tag. When the image moves to v4.4.2, both change together.
-- `mcp/filesystem` is the reference filesystem server published on Docker Hub. Pulling it
-  is a download, so Phase 1 asks first.
+- context7 starts without a key. An empty key header might be rejected instead of being
+  treated as no key, so the header is only added once a key exists:
+  ```json
+  "headers": { "CONTEXT7_API_KEY": "${CONTEXT7_API_KEY}" }
+  ```
+- `mcp/filesystem` is the reference filesystem server published on Docker Hub.
 
 Fallback if the HTTP endpoint fails. It runs the same npm package in a stock Node
 container, so Windows still needs no Node:
@@ -117,6 +171,15 @@ container, so Windows still needs no Node:
 I wrote the config shapes above from memory of the Claude Code and context7 docs, so
 they have not run yet. Phase 2 is where they get proven.
 
+### Why both servers
+
+context7 is quick to search and covers the whole Zephyr docs site. As far as I know it
+indexes Zephyr's `main` branch, so it can describe APIs newer than v4.4.2. `zephyr-tree`
+is slower to browse but is exactly the tree the build uses. The rule is to find the API
+in context7, then confirm the signature, binding or board file in `zephyr-tree`. Keep
+the second step even when context7 looks certain, because a version mismatch looks
+exactly like a correct answer.
+
 ### Build command
 
 This is the same image and volume as the devcontainer, as a one-shot container, so it
@@ -126,20 +189,40 @@ works whether or not a devcontainer is open. It runs from PowerShell in the repo
 docker run --rm `
   -v "${PWD}:/workspaces/zephyr-docs-workspace-mcp" `
   -v zephyr-sdks:/workdir/zephyr-sdks `
-  -e ZEPHYR_BASE=/workdir/zephyr-sdks/v4.4.0/zephyr `
+  -e ZEPHYR_BASE=/workdir/zephyr-sdks/v4.4.2/zephyr `
   -e ZEPHYR_SDK_INSTALL_DIR=/workdir/zephyr-sdks/toolchains/zephyr-sdk-1.0.1 `
   -e ZEPHYR_TOOLCHAIN_VARIANT=zephyr `
   -w /workspaces/zephyr-docs-workspace-mcp `
-  ghcr.io/royyandzakiy/zephyr-devcontainer-devel:z4.4.0-sdk1.0.1 `
+  ghcr.io/royyandzakiy/zephyr-devcontainer-devel:z4.4.2-sdk1.0.1 `
   west build -s apps/mcp_demo -d apps/mcp_demo/build_native_sim -p always -b native_sim/native
 ```
+
+Twister uses the same container with `west twister ... -O /tmp/tw --clobber-output`, as
+`CLAUDE.md` requires, because Twister's output rotation fails on the Windows bind mount.
 
 The build directory is on the bind mount, so Claude Code reads `build_*/zephyr/.config`
 and `zephyr.dts` from Windows with its own Read tool. No MCP server is needed for that.
 
-When the devcontainer is open, use `docker exec <id> bash -lc '...'` as `CLAUDE.md`
-already says. Phase 0 checks whether the one-shot container also finds the ESP32 blobs,
-because it skips the devcontainer's `postStartCommand`.
+The container runs as root, like the devcontainer, so build output on the bind mount is
+owned by root. Docker Desktop on Windows hides this. On a Linux host, add
+`--user "$(id -u):$(id -g)"` or the build folders need `sudo` to delete. The guide
+notes this for anyone repeating the setup on Linux.
+
+When the devcontainer is open, `docker exec <id> bash -lc '...'` works too, as
+`CLAUDE.md` says.
+
+### Formatting command
+
+CI checks formatting with `clang-format` 20.1.8 and the image has 18.1.3, so formatting
+runs in a throwaway Python container at the pinned version:
+
+```powershell
+docker run --rm -v "${PWD}:/src" -w /src python:3.12-slim `
+  sh -c "pip install -q clang-format==20.1.8 && clang-format -i apps/mcp_demo/src/main.c"
+```
+
+Phase 3 runs it after writing `main.c`, then runs the same tool with
+`--dry-run --Werror`, the way `lint.yml` does.
 
 ### The demo app
 
@@ -147,7 +230,7 @@ because it skips the devcontainer's `postStartCommand`.
 apps/mcp_demo/
   CMakeLists.txt                                  same shape as apps/renode-test
   prj.conf                                        CONFIG_GPIO, CONFIG_LOG, CONFIG_PRINTK, board-neutral
-  sample.yaml                                     Twister: native_sim, console regex on the log line
+  sample.yaml                                     Twister scenario, native_sim only
   boards/native_sim_native.overlay                gpio-emul controller, led0 on pin 10
   boards/native_sim_native.conf                   console on stdout
   boards/esp32s3_devkitc_esp32s3_procpu.overlay   led0 on GPIO14, copied from emul-shell-gpio
@@ -165,23 +248,29 @@ On `native_sim` it runs for a fixed time and exits:
 apps/mcp_demo/build_native_sim/zephyr/zephyr.exe --stop_at=5
 ```
 
-`sample.yaml` makes the app part of the existing `west twister -T apps/` run, so CI
-covers it with no workflow change.
+`sample.yaml` puts the demo in CI on purpose, through the `west twister -T apps/` run in
+`tests.yml`. It restricts the scenario to `native_sim/native` with `platform_allow` and
+`integration_platforms`, and uses a console harness that waits for a few toggle lines.
+That keeps the CI cost to a few seconds and stops Twister from trying the ESP32 overlay.
 
-### CLAUDE.md addition
+### CLAUDE.md changes
 
-The new section is appended after "House style", and nothing above it changes:
+Already done, in the same commit as this revision: the `docker exec` example now uses
+`/workspaces/zephyr-docs-workspace-mcp`.
+
+Phase 3 appends this section after "House style", and nothing above it changes:
 
 ```markdown
 ## Looking things up
 
-Zephyr moves fast and memory is often a version behind. Before writing firmware code:
+Zephyr moves fast and memory is often a version behind. This repo builds against
+v4.4.2. Before writing firmware code:
 
 - **APIs and Kconfig:** ask `context7` for library `/zephyrproject-rtos/zephyr`, then
-  confirm the exact signature in `zephyr-tree` under `include/`.
+  confirm the exact signature in `zephyr-tree` under `include/`. context7 may describe
+  a newer Zephyr than v4.4.2, so the `zephyr-tree` check is not optional.
 - **Devicetree bindings:** read the binding YAML in `zephyr-tree` under `dts/bindings/`.
-  It is v4.4.0, the version this repo builds against. The Windows tree in
-  `~/zephyrproject` is older, so don't use it.
+  The Windows tree in `~/zephyrproject` is older, so don't use it.
 - **Board files:** read them in `zephyr-tree` under `boards/` before writing an overlay.
 
 When a build fails or behaves oddly, read what the build produced before changing code:
@@ -190,6 +279,9 @@ When a build fails or behaves oddly, read what the build produced before changin
 - `<build>/zephyr/zephyr.dts` for the merged devicetree
 - `<build>/zephyr/include/generated/zephyr/devicetree_generated.h` for node identifiers
   and what `DT_ALIAS()` resolves to
+
+Format C and C++ with the pinned clang-format container in
+`docs/guides/mcp-workflow.md`, not the image's own clang-format.
 ```
 
 Phase 3 checks the generated header's path against a real build before this section is
@@ -201,7 +293,7 @@ The demo exercises these four, smallest first. Each one becomes a section of the
 
 | # | Use case | MCP | What success looks like |
 |---|---|---|---|
-| U1 | Look up an API before using it | context7, then zephyr-tree | Claude quotes `GPIO_DT_SPEC_GET` and `gpio_pin_toggle_dt` from v4.4.0 `gpio.h` before writing `main.c` |
+| U1 | Look up an API before using it | context7, then zephyr-tree | Claude quotes `GPIO_DT_SPEC_GET` and `gpio_pin_toggle_dt` from v4.4.2 `gpio.h` before writing `main.c` |
 | U2 | Write an overlay from the real binding and board files | zephyr-tree | Claude reads `led/gpio-leds.yaml` and the DevKitC board DTS, and names the GPIO controller label from the file |
 | U3 | Confirm what the build resolved | none, Read tool | Claude reports `CONFIG_GPIO=y` from `.config` and the `led0` node path, controller and pin from `zephyr.dts`, for both boards |
 | U4 | Diagnose a broken devicetree | zephyr-tree and Read | Remove the `led0` alias on a scratch copy, build, and have Claude explain the error from the generated files and binding instead of guessing |
@@ -213,23 +305,25 @@ Each phase ends with something that can be checked.
 
 | Phase | Session | Work | Done when |
 |---|---|---|---|
-| 0 Preflight | A | Run the [build command](#build-command) on the existing `apps/emul-shell-gpio` for `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild` | Both build. If ESP32 fails on blobs, note the fix |
-| 1 Config | A | Ask before pulling `mcp/filesystem` (and `node:22-alpine`, only if the fallback is needed). Write `.mcp.json`. Ask before removing the user-level `zephyr-docs` entry | File written, image pulled |
+| 0 Preflight | A | Bump the five places in [Zephyr version](#zephyr-version) to v4.4.2. Run the [build command](#build-command) on the existing `apps/emul-shell-gpio` for `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild`, and run Twister on `apps/` | Both builds and Twister pass on v4.4.2. Commit the bump |
+| 1 Config | A | Ask before each image pull in [Before you start](#before-you-start). Write `.mcp.json`. Ask before removing the user-level `zephyr-docs` entry | File written, images pulled |
 | 2 MCP smoke test | B (new) | Approve the project servers. `/mcp` shows both connected. One context7 query and one `zephyr-tree` file read | Both return real content |
-| 3 Build the app | B | U1 and U2, then write `apps/mcp_demo`, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/mcp_demo` |
+| 3 Build the app | B | U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
 | 4 Inspect | B | U3 and U4 | The report matches the files. The U4 cause is named correctly |
-| 5 Guide | C (new) | Write `docs/guides/mcp-workflow.md` from what actually ran in Phases 0 to 4. Then follow it in a fresh session as a check | A fresh session follows the guide and reaches Phase 4's result without help |
+| 5 Guide | C (new) | Write `docs/guides/mcp-workflow.md` from what actually ran in Phases 0 to 4, including the version bump checklist and the Linux ownership note. Then follow it in a fresh session as a check | A fresh session follows the guide and reaches Phase 4's result without help |
 
 The guide is written last on purpose, so that it holds commands that ran, not this
 RFC's guesses.
 
 ## Acceptance
 
-- `west twister -T apps/mcp_demo -p native_sim -O /tmp/tw --clobber-output` passes, with
-  the summary line pasted into the PR.
+- `west twister -T apps/ -p native_sim -O /tmp/tw --clobber-output` passes on v4.4.2,
+  with the summary line pasted into the PR.
 - `esp32s3_devkitc/esp32s3/procpu --no-sysbuild` builds.
+- `clang-format` 20.1.8 with `--dry-run --Werror` passes on every C and C++ file.
 - `/mcp` in a fresh session shows `context7` and `zephyr-tree` connected.
-- `CLAUDE.md` keeps every line it had and gains only the new section.
+- `CLAUDE.md` keeps every line it had, apart from the path fix, and gains only the new
+  section.
 - `docs/README.md` indexes `rfc/` and `guides/`.
 - No em dashes, and no company or private repository names (house style).
 
@@ -243,7 +337,4 @@ RFC's guesses.
 
 1. Should the broken user-level `zephyr-docs` server be removed or fixed? It lives in
    `~/.claude.json`, outside this repo. I don't know what `zephyr-mcp-server` is or
-   whether it is published.
-2. Do you have a context7 API key, or do we start without one?
-3. Should `zephyr-tree` pin v4.4.0, or follow whatever version the devcontainer uses
-   through a variable? Pinning is simpler. A variable survives an image bump.
+   whether it is published. Removing it is the default unless you say otherwise.
