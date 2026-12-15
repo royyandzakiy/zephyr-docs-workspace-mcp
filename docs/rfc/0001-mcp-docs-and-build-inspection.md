@@ -112,13 +112,15 @@ the same SDK 1.0.1, its tree and ESP32 blobs are already in the volume, and both
 and CI images exist for it. The demo then gets the latest fixes on the 4.4 line, with no
 API changes to chase.
 
-The version is written in five places, and a bump has to change all of them in one
+The version is written in seven places, and a bump has to change all of them in one
 commit:
 
 | Place | What holds the version |
 |---|---|
 | `.devcontainer/devcontainer.json` | image tag, `ZEPHYR_BASE` |
+| `.devcontainer/macos/devcontainer.json` | image tag, `ZEPHYR_BASE` |
 | `.github/workflows/build.yml` | CI image tag |
+| `.github/workflows/renode.yml` | CI image tag |
 | `.github/workflows/tests.yml` | CI image tag |
 | `.mcp.json` | `zephyr-tree` mount paths |
 | `CLAUDE.md` | the "Looking things up" section, including the context7 library ID, which follows the closest indexed tag |
@@ -325,7 +327,7 @@ session's result when it reports back.
 
 | Phase | Session | Work | Done when |
 |---|---|---|---|
-| 0 Preflight | A | Bump the five places in [Zephyr version](#zephyr-version) to v4.4.2. Run the [build command](#build-command) on the existing `apps/emul-shell-gpio` for `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild`, and run Twister on `apps/` | Both builds and Twister pass on v4.4.2. Commit the bump |
+| 0 Preflight | A | Bump the places listed in [Zephyr version](#zephyr-version) to v4.4.2. Run the [build command](#build-command) on the existing `apps/emul-shell-gpio` for `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild`, and run Twister on `apps/` | Both builds and Twister pass on v4.4.2. Commit the bump |
 | 1 Config | A | Ask before each image pull in [Before you start](#before-you-start). Write `.mcp.json`. Remove the broken user-level `zephyr-docs` entry with `claude mcp remove zephyr-docs -s user` | File written, images pulled |
 | 2 MCP smoke test | B (new) | Approve the project servers. `/mcp` shows both connected. One context7 query for `/zephyrproject-rtos/zephyr/v4.4.0`, noting which version it served, and one `zephyr-tree` file read | Both return real content, and the served context7 version is recorded |
 | 3 Build the app | B | U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
@@ -360,7 +362,7 @@ RFC's guesses.
 2. context7 uses an API key, stored in a local-scope server entry in `~/.claude.json`
    and never in the repo. The key was checked on 2026-12-15 with a search call that
    returned HTTP 200. context7 is pinned to v4.4.0, its closest indexed tag.
-3. The Zephyr version is pinned to v4.4.2 in the five places listed under
+3. The Zephyr version is pinned to v4.4.2 in the seven places listed under
    [Zephyr version](#zephyr-version).
 4. Session A starts Sessions B and C itself, so the user approves and reviews but does not
    type the phase instructions. The guide from Phase 5 still has to work for someone
