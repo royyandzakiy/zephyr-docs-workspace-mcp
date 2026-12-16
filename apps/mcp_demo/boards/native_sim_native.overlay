@@ -1,0 +1,27 @@
+/* native_sim has no real LED, so led0 runs on the GPIO emulator. */
+/ {
+    emul_gpio: gpio_emul {
+        compatible = "zephyr,gpio-emul";
+        status = "okay";
+        gpio-controller;
+        #gpio-cells = <2>;
+        ngpios = <32>;
+        interrupt-controller;
+        #interrupt-cells = <2>;
+        rising-edge;
+        falling-edge;
+        high-level;
+        low-level;
+    };
+
+    leds {
+        compatible = "gpio-leds";
+        demo_led: led_0 {
+            gpios = <&emul_gpio 10 GPIO_ACTIVE_HIGH>;
+        };
+    };
+
+    aliases {
+        led0 = &demo_led;
+    };
+};

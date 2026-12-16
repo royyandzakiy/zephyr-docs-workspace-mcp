@@ -1,0 +1,16 @@
+/* The DevKitC has no user LED, so led0 is an external LED on GPIO14. GPIO0 to 31 sit on
+ * gpio0, the controller label in esp32s3_devkitc_procpu.dts.
+ */
+/ {
+    leds {
+        compatible = "gpio-leds";
+        demo_led: led_0 {
+            gpios = <&gpio0 14 GPIO_ACTIVE_HIGH>;
+            label = "Status LED";
+        };
+    };
+
+    aliases {
+        led0 = &demo_led;
+    };
+};

@@ -119,3 +119,132 @@ inside a `leds { compatible = "gpio-leds"; }` node.
 - The `plugin:github:github` MCP server failed to connect with HTTP 400
   ("Authorization header is badly formatted"). It is a user plugin, unrelated to this
   RFC, and nothing here needs it.
+
+## Phase 3, build the app
+
+### U1: where each API in `main.c` came from
+
+| API | context7 (`/zephyrproject-rtos/zephyr/v4.4.0`) | Confirmed in `zephyr-tree` (v4.4.0) |
+|---|---|---|
+| `DT_ALIAS(led0)`, `GPIO_DT_SPEC_GET(node, gpios)` | `blob/v4.4.0/doc/hardware/peripherals/gpio.rst` | `include/zephyr/drivers/gpio.h:376`, expands to `GPIO_DT_SPEC_GET_BY_IDX(..., 0)` at line 339 |
+| `struct gpio_dt_spec` (`port`, `pin`, `dt_flags`) | `gpio.rst` | `gpio.h:296` |
+| `gpio_is_ready_dt()` | unversioned `llms.txt` example | `gpio.h:854`, `bool gpio_is_ready_dt(const struct gpio_dt_spec *spec)` |
+| `gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE)` | `gpio.rst` | `gpio.h:1066`, `int gpio_pin_configure_dt(const struct gpio_dt_spec *spec, gpio_flags_t extra_flags)` |
+| `gpio_pin_toggle_dt()` | unversioned `llms.txt` example only | `gpio.h:1755`, `int gpio_pin_toggle_dt(const struct gpio_dt_spec *spec)` |
+| `LOG_MODULE_REGISTER(name, level)`, `LOG_INF`, `LOG_ERR` | third `query-docs` call, `LOG_MODULE_REGISTER and LOG_INF logging in an application, and k_msleep`: `blob/v4.4.0/doc/services/logging/index.rst` | `zephyr-tree` `read_file` on `/sdks/v4.4.0/zephyr/include/zephyr/logging/log.h` (fits inline): `LOG_INF(...)`, `LOG_ERR(...)`, `LOG_MODULE_REGISTER(...)` with one or two arguments |
+| `k_msleep(ms)` | same call, unversioned `llms.txt` example | not via `zephyr-tree`: `kernel.h` is too big to read usefully and `search_files` matches names, not content. Grepped the same volume instead: `docker run --rm -v zephyr-sdks:/s:ro <devel image> grep -n "static inline int32_t k_msleep" /s/v4.4.0/zephyr/include/zephyr/kernel.h` printed line 702 |
+
+To find a file by name in `zephyr-tree`: `search_files` with `path`
+`/sdks/v4.4.0/zephyr/include/zephyr/logging` and `pattern` `log.h` returned
+`/sdks/v4.4.0/zephyr/include/zephyr/logging/log.h`.
+
+### U2: the ESP32-S3 DevKitC GPIO controller label
+
+- `zephyr-tree` `list_directory` on `/sdks/v4.4.0/zephyr/boards/espressif/esp32s3_devkitc`
+  lists `esp32s3_devkitc_procpu.dts`, `esp32s3_devkitc_appcpu.dts`, the pinctrl `.dtsi`,
+  Kconfig and defconfig files.
+- `read_file` on `.../esp32s3_devkitc_procpu.dts`: the board enables `&gpio0` and
+  `&gpio1` (`status = "okay"`), has `sw0 = &button0` on `<&gpio0 0 ...>`, and defines no
+  `leds` node and no `led0` alias.
+- So the controller label is `gpio0`, and GPIO14 is `<&gpio0 14 GPIO_ACTIVE_HIGH>`.
+- The repo's older `apps/emul-shell-gpio` overlay writes `<&gpio 14 ...>`. Its build's
+  `zephyr.dts` shows why that works too: `gpio` is the `/soc/gpio` parent, a `simple-bus`
+  with `gpio-map` that sends pins 0 to 31 to `gpio0` and 32 and up to `gpio1`
+  (`esp32s3_common.dtsi:248`). The SoC `.dtsi` is outside `zephyr-tree`'s folders, so
+  that came from the built `zephyr.dts`. `mcp_demo` uses `gpio0`, the label the board
+  file names.
+
+### Files written
+
+`apps/mcp_demo/`: `CMakeLists.txt`, `prj.conf` (`CONFIG_GPIO`, `CONFIG_PRINTK`,
+`CONFIG_LOG`, `CONFIG_LOG_DEFAULT_LEVEL=3`), `sample.yaml` (scenario
+`app.mcp_demo.blink`, `platform_allow` and `integration_platforms` both
+`native_sim/native`, console harness `multi_line`, `ordered: true`, regexes
+`mcp_demo: LED on`, `mcp_demo: LED off`, `mcp_demo: LED on`),
+`boards/native_sim_native.overlay` (`zephyr,gpio-emul` node `emul_gpio`, `led0` on pin
+10), `boards/native_sim_native.conf` (`CONFIG_UART_NATIVE_PTY_0_ON_STDINOUT=y`),
+`boards/esp32s3_devkitc_esp32s3_procpu.overlay` (`led0` on `&gpio0 14`), `src/main.c`.
+
+### Format and lint
+
+```bash
+export MSYS_NO_PATHCONV=1
+docker run --rm -v "$(pwd -W):/src" -w /src python:3.12-slim sh -c "apt-get -qq update >/dev/null && apt-get -qq install -y git >/dev/null 2>&1; git config --global --add safe.directory /src; pip install -q --root-user-action=ignore clang-format==20.1.8 && clang-format --version && clang-format -i apps/mcp_demo/src/main.c && git ls-files '*.c' '*.h' '*.cpp' '*.hpp' apps/mcp_demo/src/main.c | sort -u | xargs -r clang-format --dry-run --Werror && echo LINT_OK"
+```
+
+Output: `clang-format version 20.1.8`, then `LINT_OK`. Notes:
+
+- `python:3.12-slim` has no `git`, so the command installs it to run `git ls-files` the
+  way `lint.yml` does, and marks `/src` as a safe directory because the bind mount's
+  owner differs from root.
+- `main.c` is not tracked yet, so it is named explicitly next to `git ls-files`.
+- clang-format made no change to `main.c` as written.
+
+### Build, native_sim
+
+```bash
+export MSYS_NO_PATHCONV=1
+Z="docker run --rm -v $(pwd -W):/workspaces/zephyr-docs-workspace-mcp -v zephyr-sdks:/workdir/zephyr-sdks -e ZEPHYR_BASE=/workdir/zephyr-sdks/v4.4.0/zephyr -e ZEPHYR_SDK_INSTALL_DIR=/workdir/zephyr-sdks/toolchains/zephyr-sdk-1.0.1 -e ZEPHYR_TOOLCHAIN_VARIANT=zephyr -w /workspaces/zephyr-docs-workspace-mcp ghcr.io/royyandzakiy/zephyr-devcontainer-devel:z4.4.0-sdk1.0.1"
+$Z west build -s apps/mcp_demo -d apps/mcp_demo/build_native_sim -p always -b native_sim/native
+```
+
+Passed. It merged `prj.conf` and `boards/native_sim_native.conf`, configured in 40 s, and
+linked `zephyr/zephyr.exe` in 105 steps.
+
+### Run, native_sim
+
+```bash
+$Z apps/mcp_demo/build_native_sim/zephyr/zephyr.exe --stop_at=5
+```
+
+```
+*** Booting Zephyr OS build v4.4.0 ***
+[00:00:00.000,000] <inf> mcp_demo: Blinking gpio_emul pin 10 on native_sim/native
+[00:00:00.000,000] <inf> mcp_demo: LED on
+[00:00:01.010,000] <inf> mcp_demo: LED off
+[00:00:02.020,000] <inf> mcp_demo: LED on
+[00:00:03.030,000] <inf> mcp_demo: LED off
+[00:00:04.040,000] <inf> mcp_demo: LED on
+
+Stopped at 5.010s
+```
+
+Exit code 0. The real output also carries ANSI colour codes around each log line.
+
+### Build, ESP32-S3 DevKitC
+
+```bash
+$Z west build -s apps/mcp_demo -d apps/mcp_demo/build_esp32s3 -p always -b esp32s3_devkitc/esp32s3/procpu --no-sysbuild
+```
+
+Passed. `Found devicetree overlay: .../apps/mcp_demo/boards/esp32s3_devkitc_esp32s3_procpu.overlay`,
+245 steps, `FLASH: 136400 B of 8388352 B (1.63%)`.
+
+### Twister on `apps/`
+
+```bash
+docker run --rm -v "$(pwd -W):/workspaces/zephyr-docs-workspace-mcp" -v zephyr-sdks:/workdir/zephyr-sdks -e ZEPHYR_BASE=/workdir/zephyr-sdks/v4.4.0/zephyr -e ZEPHYR_SDK_INSTALL_DIR=/workdir/zephyr-sdks/toolchains/zephyr-sdk-1.0.1 -e ZEPHYR_TOOLCHAIN_VARIANT=zephyr -w /workspaces/zephyr-docs-workspace-mcp ghcr.io/royyandzakiy/zephyr-devcontainer-devel:z4.4.0-sdk1.0.1 west twister -T apps/ -p native_sim -O /tmp/tw --clobber-output
+```
+
+```
+2 test scenarios (2 configurations) selected, 0 configurations filtered (0 by static filter, 0 at runtime).
+2 of 2 executed test configurations passed (100.00%), 0 built (not run), 0 failed, 0 errored, with no warnings in 33.71 seconds.
+3 of 3 executed test cases passed (100.00%) on 1 out of total 1473 platforms (0.07%).
+```
+
+The two scenarios are `app.emul_shell_gpio.pytest` and the new `app.mcp_demo.blink`.
+`/tmp/tw` lives inside the throwaway container, so the reports vanish with it. Copy them
+out with a bind mount if they are needed.
+
+### `devicetree_generated.h` path
+
+`find` in both build folders gave
+`<build>/zephyr/include/generated/zephyr/devicetree_generated.h`, the path the RFC
+already has. No correction needed.
+
+### Failures in Phase 3
+
+- Appending the RFC's "Looking things up" section to `CLAUDE.md` with a shell heredoc
+  was blocked by Claude Code's auto mode permission classifier, as a destructive or
+  unwanted action. The section was not added in Phase 3 and needs the user's approval.
+  The text to append is the block in the RFC's "CLAUDE.md changes" section, unchanged.

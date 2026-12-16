@@ -334,7 +334,7 @@ session's result when it reports back.
 | 0 Preflight | A | Run the [build command](#build-command) on the existing `apps/emul-shell-gpio` for `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild`, and run Twister on `apps/`. Done, see [Phase 0 result](#phase-0-result) | Both builds and Twister pass on v4.4.0 |
 | 1 Config | A | Done, see [Phase 1 result](#phase-1-result). Ask before each image pull in [Before you start](#before-you-start). Write `.mcp.json`. Remove the broken user-level `zephyr-docs` entry with `claude mcp remove zephyr-docs -s user` | File written, images pulled |
 | 2 MCP smoke test | B (new) | Done, see [Phase 2 result](#phase-2-result). Approve the project servers. `/mcp` shows both connected. One context7 query for `/zephyrproject-rtos/zephyr/v4.4.0`, noting which version it served, and one `zephyr-tree` file read | Both return real content, and the served context7 version is recorded |
-| 3 Build the app | B | U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
+| 3 Build the app | B | Done, apart from the `CLAUDE.md` section, see [Phase 3 result](#phase-3-result). U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
 | 4 Inspect | B | U3 and U4 | The report matches the files. The U4 cause is named correctly |
 | 5 Guide | C (new) | Write `docs/guides/mcp-workflow.md` from what actually ran in Phases 0 to 4, including the version bump checklist and the Linux ownership note. Then follow it in a fresh session as a check | A fresh session follows the guide and reaches Phase 4's result without help |
 
@@ -382,6 +382,29 @@ the results in the commit that reverted it.
 - `zephyr-tree` read `dts/bindings/led/gpio-leds.yaml`: the child binding requires only
   `gpios`, a `phandle-array`.
 - Every call is in `docs/notes/mcp-workflow-log.md`.
+
+### Phase 3 result
+
+- U1: every API in `main.c` was asked of context7 and then found in the v4.4.0 headers.
+  `GPIO_DT_SPEC_GET`, `struct gpio_dt_spec`, `gpio_is_ready_dt`, `gpio_pin_configure_dt`
+  and `gpio_pin_toggle_dt` are in `gpio.h`, and `LOG_MODULE_REGISTER`, `LOG_INF` and
+  `LOG_ERR` in `logging/log.h`, both read through `zephyr-tree`. `k_msleep` is at
+  `kernel.h:702`. `kernel.h` is too big to read usefully through `zephyr-tree`, whose
+  `search_files` matches file names, not content, so it was grepped on the same volume.
+- U2: `esp32s3_devkitc_procpu.dts` enables `gpio0` and `gpio1` and has no `led0`. The
+  overlay uses `<&gpio0 14 GPIO_ACTIVE_HIGH>`. The older `emul-shell-gpio` overlay's
+  `&gpio` also works, because `/soc/gpio` is a `gpio-map` nexus over both controllers,
+  but the board file names `gpio0`.
+- `apps/mcp_demo` is written as designed. clang-format 20.1.8 changed nothing, and the
+  `--dry-run --Werror` check passes on every tracked C file plus `main.c`.
+- Both builds pass: `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild`
+  (FLASH 136400 B, 1.63%). `zephyr.exe --stop_at=5` prints five toggle lines, at 0, 1.01,
+  2.02, 3.03 and 4.04 s.
+- Twister on `apps/`: 2 of 2 executed test configurations passed (100.00%), 0 built (not
+  run), 0 failed, 0 errored, with no warnings in 33.71 seconds.
+- `devicetree_generated.h` is at `<build>/zephyr/include/generated/zephyr/`, as written.
+- Not done: the "Looking things up" section is not in `CLAUDE.md` yet. Claude Code's auto
+  mode blocked the edit, so it waits for the user's approval.
 
 ## Acceptance
 
