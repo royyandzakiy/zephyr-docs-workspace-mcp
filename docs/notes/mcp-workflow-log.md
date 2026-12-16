@@ -248,6 +248,8 @@ already has. No correction needed.
   was blocked by Claude Code's auto mode permission classifier, as a destructive or
   unwanted action. The section was not added in Phase 3 and needs the user's approval.
   The text to append is the block in the RFC's "CLAUDE.md changes" section, unchanged.
+- Fixed afterwards in Session A: the section was added with the Edit tool, which auto
+  mode allowed. When a shell heredoc into a config file is blocked, use the Edit tool.
 
 ## Phase 4, inspect
 

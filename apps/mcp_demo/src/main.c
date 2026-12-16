@@ -7,8 +7,8 @@ LOG_MODULE_REGISTER(mcp_demo, LOG_LEVEL_INF);
 #define LED0_NODE DT_ALIAS(led0)
 static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(LED0_NODE, gpios);
 
-/* Tracked here, not read back: on nRF an output pin's input buffer is disconnected,
- * so gpio_pin_get_dt() on the LED returns the same value either way.
+/* Tracked here, not read back, because some GPIO drivers disconnect an output pin's input
+ * buffer, and then gpio_pin_get_dt() does not reflect the LED state.
  */
 static bool led_on;
 

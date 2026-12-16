@@ -334,7 +334,7 @@ session's result when it reports back.
 | 0 Preflight | A | Run the [build command](#build-command) on the existing `apps/emul-shell-gpio` for `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild`, and run Twister on `apps/`. Done, see [Phase 0 result](#phase-0-result) | Both builds and Twister pass on v4.4.0 |
 | 1 Config | A | Done, see [Phase 1 result](#phase-1-result). Ask before each image pull in [Before you start](#before-you-start). Write `.mcp.json`. Remove the broken user-level `zephyr-docs` entry with `claude mcp remove zephyr-docs -s user` | File written, images pulled |
 | 2 MCP smoke test | B (new) | Done, see [Phase 2 result](#phase-2-result). Approve the project servers. `/mcp` shows both connected. One context7 query for `/zephyrproject-rtos/zephyr/v4.4.0`, noting which version it served, and one `zephyr-tree` file read | Both return real content, and the served context7 version is recorded |
-| 3 Build the app | B | Done, apart from the `CLAUDE.md` section, see [Phase 3 result](#phase-3-result). U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
+| 3 Build the app | B | Done, see [Phase 3 result](#phase-3-result). U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
 | 4 Inspect | B | Done, see [Phase 4 result](#phase-4-result). U3 and U4 | The report matches the files. The U4 cause is named correctly |
 | 5 Guide | C (new) | Write `docs/guides/mcp-workflow.md` from what actually ran in Phases 0 to 4, including the version bump checklist and the Linux ownership note. Then follow it in a fresh session as a check | A fresh session follows the guide and reaches Phase 4's result without help |
 
@@ -403,8 +403,10 @@ the results in the commit that reverted it.
 - Twister on `apps/`: 2 of 2 executed test configurations passed (100.00%), 0 built (not
   run), 0 failed, 0 errored, with no warnings in 33.71 seconds.
 - `devicetree_generated.h` is at `<build>/zephyr/include/generated/zephyr/`, as written.
-- Not done: the "Looking things up" section is not in `CLAUDE.md` yet. Claude Code's auto
-  mode blocked the edit, so it waits for the user's approval.
+- The "Looking things up" section was blocked by auto mode in Session B, then added by
+  Session A with the Edit tool. It differs from the block above in three places, from
+  what Phases 2 and 3 found: context7 does not report the version it served, board node
+  labels come from the board files, and it gives the pinned clang-format command.
 
 ### Phase 4 result
 

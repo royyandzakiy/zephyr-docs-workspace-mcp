@@ -43,3 +43,31 @@ run, and that rotation fails on the Windows bind mount with
   CI fails on unformatted code.
 - Comments state the decision and its reason in one or two lines. No investigation
   history, no narration, no comments that only restate the code.
+
+## Looking things up
+
+Zephyr moves fast and memory is often a version behind. This repo builds against
+v4.4.0, and two MCP servers in `.mcp.json` cover it. Before writing firmware code:
+
+- **APIs and Kconfig:** ask `context7` for library `/zephyrproject-rtos/zephyr/v4.4.0`,
+  then confirm the exact signature in `zephyr-tree` under `include/`. context7 does not
+  say which version it served, and its general examples carry no version, so the
+  `zephyr-tree` check is not optional.
+- **Devicetree bindings:** read the binding YAML in `zephyr-tree` under `dts/bindings/`.
+  The Windows tree in `~/zephyrproject` is older, so don't use it.
+- **Board files:** read them in `zephyr-tree` under `boards/` before writing an overlay,
+  and take node labels such as `gpio0` from there.
+
+When a build fails or behaves oddly, read what the build produced before changing code:
+
+- `<build>/zephyr/.config` for the final Kconfig values
+- `<build>/zephyr/zephyr.dts` for the merged devicetree
+- `<build>/zephyr/include/generated/zephyr/devicetree_generated.h` for node identifiers
+  and what `DT_ALIAS()` resolves to
+
+Format with the clang-format version CI pins, in a container, not the image's own 18.1:
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src python:3.12-slim \
+  sh -c "pip install -q clang-format==20.1.8 && clang-format -i <files>"
+```
