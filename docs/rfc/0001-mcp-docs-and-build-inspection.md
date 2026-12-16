@@ -333,7 +333,7 @@ session's result when it reports back.
 |---|---|---|---|
 | 0 Preflight | A | Run the [build command](#build-command) on the existing `apps/emul-shell-gpio` for `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild`, and run Twister on `apps/`. Done, see [Phase 0 result](#phase-0-result) | Both builds and Twister pass on v4.4.0 |
 | 1 Config | A | Done, see [Phase 1 result](#phase-1-result). Ask before each image pull in [Before you start](#before-you-start). Write `.mcp.json`. Remove the broken user-level `zephyr-docs` entry with `claude mcp remove zephyr-docs -s user` | File written, images pulled |
-| 2 MCP smoke test | B (new) | Approve the project servers. `/mcp` shows both connected. One context7 query for `/zephyrproject-rtos/zephyr/v4.4.0`, noting which version it served, and one `zephyr-tree` file read | Both return real content, and the served context7 version is recorded |
+| 2 MCP smoke test | B (new) | Done, see [Phase 2 result](#phase-2-result). Approve the project servers. `/mcp` shows both connected. One context7 query for `/zephyrproject-rtos/zephyr/v4.4.0`, noting which version it served, and one `zephyr-tree` file read | Both return real content, and the served context7 version is recorded |
 | 3 Build the app | B | U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
 | 4 Inspect | B | U3 and U4 | The report matches the files. The U4 cause is named correctly |
 | 5 Guide | C (new) | Write `docs/guides/mcp-workflow.md` from what actually ran in Phases 0 to 4, including the version bump checklist and the Linux ownership note. Then follow it in a fresh session as a check | A fresh session follows the guide and reaches Phase 4's result without help |
@@ -360,6 +360,28 @@ the results in the commit that reverted it.
   "Pending approval" until a session approves it, and shows one `context7`, connected,
   which is the keyed local-scope entry.
 - The user-level `zephyr-docs` server is removed with `claude mcp remove zephyr-docs -s user`.
+
+### Phase 2 result
+
+- Both servers were connected at session start. The `zephyr-tree` tools load deferred,
+  so they are fetched with ToolSearch before the first call. `list_allowed_directories`
+  shows the four `/sdks/v4.4.0/zephyr/...` folders from `.mcp.json`.
+- context7 `query-docs` with `/zephyrproject-rtos/zephyr/v4.4.0` returned
+  `GPIO_DT_SPEC_GET(DT_ALIAS(led0), gpios)` and `gpio_pin_configure_dt()` from
+  `blob/v4.4.0/doc/hardware/peripherals/gpio.rst`, and a `gpio_pin_toggle_dt()` blink loop
+  from `context7.com/zephyrproject-rtos/zephyr/llms.txt`.
+- context7 does not print which version it served. The only evidence is each snippet's
+  source URL: the `gpio.rst` snippets say v4.4.0, the `llms.txt` ones carry no version.
+  Passing `version: v4.4.0` as well changed nothing. So the toggle call was confirmed in
+  `zephyr-tree` before use.
+- `zephyr-tree` read v4.4.0 `include/zephyr/drivers/gpio.h`: `struct gpio_dt_spec` at
+  line 296 (`port`, `pin`, `dt_flags`), `GPIO_DT_SPEC_GET` at 376, `gpio_is_ready_dt` at
+  854, `gpio_pin_configure_dt` at 1066 and `int gpio_pin_toggle_dt(const struct
+  gpio_dt_spec *spec)` at 1755. The file is 61 KB, so Claude Code saved the result to a
+  file and the definitions were found with `grep` on it.
+- `zephyr-tree` read `dts/bindings/led/gpio-leds.yaml`: the child binding requires only
+  `gpios`, a `phandle-array`.
+- Every call is in `docs/notes/mcp-workflow-log.md`.
 
 ## Acceptance
 
