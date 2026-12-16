@@ -335,7 +335,7 @@ session's result when it reports back.
 | 1 Config | A | Done, see [Phase 1 result](#phase-1-result). Ask before each image pull in [Before you start](#before-you-start). Write `.mcp.json`. Remove the broken user-level `zephyr-docs` entry with `claude mcp remove zephyr-docs -s user` | File written, images pulled |
 | 2 MCP smoke test | B (new) | Done, see [Phase 2 result](#phase-2-result). Approve the project servers. `/mcp` shows both connected. One context7 query for `/zephyrproject-rtos/zephyr/v4.4.0`, noting which version it served, and one `zephyr-tree` file read | Both return real content, and the served context7 version is recorded |
 | 3 Build the app | B | Done, apart from the `CLAUDE.md` section, see [Phase 3 result](#phase-3-result). U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
-| 4 Inspect | B | U3 and U4 | The report matches the files. The U4 cause is named correctly |
+| 4 Inspect | B | Done, see [Phase 4 result](#phase-4-result). U3 and U4 | The report matches the files. The U4 cause is named correctly |
 | 5 Guide | C (new) | Write `docs/guides/mcp-workflow.md` from what actually ran in Phases 0 to 4, including the version bump checklist and the Linux ownership note. Then follow it in a fresh session as a check | A fresh session follows the guide and reaches Phase 4's result without help |
 
 The guide is written last on purpose, so that it holds commands that ran, not this
@@ -405,6 +405,26 @@ the results in the commit that reverted it.
 - `devicetree_generated.h` is at `<build>/zephyr/include/generated/zephyr/`, as written.
 - Not done: the "Looking things up" section is not in `CLAUDE.md` yet. Claude Code's auto
   mode blocked the edit, so it waits for the user's approval.
+
+### Phase 4 result
+
+- U3, `native_sim/native`: `CONFIG_GPIO=y`, `led0` is `/leds/led_0`, controller
+  `/gpio_emul` (`zephyr,gpio-emul`), pin 10. `esp32s3_devkitc/esp32s3/procpu`:
+  `CONFIG_GPIO=y`, `led0` is `/leds/led_0`, controller `/soc/gpio/gpio@60004000`
+  (`gpio0`, `espressif,esp32-gpio`), pin 14. `devicetree_generated.h` agrees for both.
+- U3 also showed that v4.4.0 `native_sim.dts` already has `gpio0: gpio_emul`, a
+  `/leds/led_0` on pin 0 and the `led0` alias. The overlay copied from `emul-shell-gpio`
+  merges into those nodes, so all it changes is the pin, `ngpios` and the interrupt
+  properties.
+- U4: an extra overlay in the ignored `build_u4/` with `/delete-property/ led0;` in
+  `aliases`, passed through `-DEXTRA_DTC_OVERLAY_FILE`. dtc passes and `main.c` fails to
+  compile: `DT_N_ALIAS_led0_P_gpios_IDX_0_VAL_pin` and
+  `__device_dts_ord_DT_N_ALIAS_led0_P_gpios_IDX_0_PH_ORD` are undeclared. The merged
+  `zephyr.dts` has no `led0` in `aliases` but keeps the node, `devicetree_generated.h`
+  defines no `DT_N_ALIAS_led0`, and the `gpio-leds` binding is satisfied because it does
+  not cover aliases. Cause: the missing alias, not the node, controller or binding. The
+  compiler's "did you mean `DT_N_S_leds_S_led_0_P_gpios_IDX_0_VAL_pin`" points at the
+  intact node. `build_u4` was deleted afterwards.
 
 ## Acceptance
 

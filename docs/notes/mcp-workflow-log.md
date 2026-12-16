@@ -248,3 +248,91 @@ already has. No correction needed.
   was blocked by Claude Code's auto mode permission classifier, as a destructive or
   unwanted action. The section was not added in Phase 3 and needs the user's approval.
   The text to append is the block in the RFC's "CLAUDE.md changes" section, unchanged.
+
+## Phase 4, inspect
+
+### U3: what the builds resolved
+
+Read from Windows with Claude Code's own tools (`grep` on the bind mount), no MCP:
+
+```bash
+cd apps/mcp_demo
+for b in build_native_sim build_esp32s3; do
+  grep -n "^CONFIG_GPIO=\|^CONFIG_GPIO_EMUL=\|^CONFIG_GPIO_ESP32=" $b/zephyr/.config
+  grep -n "led0 = \|led_0 {\|gpio_emul {\|gpio0: gpio@" $b/zephyr/zephyr.dts
+  grep -n "DT_N_ALIAS_led0 \|_P_gpios_IDX_0_PH \|_P_gpios_IDX_0_VAL_pin " $b/zephyr/include/generated/zephyr/devicetree_generated.h
+done
+```
+
+| | `native_sim/native` | `esp32s3_devkitc/esp32s3/procpu` |
+|---|---|---|
+| `.config` | `CONFIG_GPIO=y` (line 77), `CONFIG_GPIO_EMUL=y` | `CONFIG_GPIO=y` (line 85), `CONFIG_GPIO_ESP32=y` |
+| `led0` alias in `zephyr.dts` | `led0 = &demo_led;`, from `native_sim_native.overlay:25` | `led0 = &demo_led;`, from `esp32s3_devkitc_esp32s3_procpu.overlay:14` |
+| `led0` node path | `/leds/led_0` | `/leds/led_0` |
+| `gpios` | `< &emul_gpio 0xa 0x0 >` | `< &gpio0 0xe 0x0 >` |
+| controller node | `/gpio_emul` (labels `gpio0`, `emul_gpio`), `zephyr,gpio-emul` | `/soc/gpio/gpio@60004000` (label `gpio0`), `espressif,esp32-gpio` |
+| pin | 10 | 14 |
+| `devicetree_generated.h` | `DT_N_ALIAS_led0` is `DT_N_S_leds_S_led_0`, controller `DT_N_S_gpio_emul`, pin 10 | `DT_N_ALIAS_led0` is `DT_N_S_leds_S_led_0`, controller `DT_N_S_soc_S_gpio_S_gpio_60004000`, pin 14 |
+
+At runtime `led.port->name` printed `gpio_emul`, which matches.
+
+Finding: in the native_sim `zephyr.dts` the LED node reads `led0: demo_led: led_0` and
+the controller `gpio0: emul_gpio: gpio_emul`. Each has two labels, so the board already
+had both nodes. `zephyr-tree` `read_file` on
+`/sdks/v4.4.0/zephyr/boards/native/native_sim/native_sim.dts` confirmed it: v4.4.0
+`native_sim` already defines `gpio0: gpio_emul` (`zephyr,gpio-emul`), a
+`leds { led0: led_0 { gpios = <&gpio0 0 GPIO_ACTIVE_HIGH>; label = "Green LED"; }; }`
+node, and the alias `led0 = &led0`. The overlay copied from `emul-shell-gpio` declares
+nodes with the same paths, so dtc merges them. The net effect is only that the LED moves
+from pin 0 to pin 10, `ngpios` becomes 32 and the interrupt properties are added. The
+`led0` alias was already there.
+
+### U4: a broken devicetree, diagnosed
+
+Overlay `apps/mcp_demo/build_u4/no_led0.overlay`, in a folder git ignores
+(`git check-ignore -v` names rule `apps/**/build*/` at `.gitignore:4`):
+
+```dts
+/ {
+    aliases {
+        /delete-property/ led0;
+    };
+};
+```
+
+```bash
+$Z west build -s apps/mcp_demo -d apps/mcp_demo/build_u4 -b native_sim/native -- -DEXTRA_DTC_OVERLAY_FILE=/workspaces/zephyr-docs-workspace-mcp/apps/mcp_demo/build_u4/no_led0.overlay
+```
+
+The path after `-DEXTRA_DTC_OVERLAY_FILE=` is the container path. The build log shows
+both overlays found, the board one first and then `no_led0.overlay`. CMake and dtc pass.
+The compile of `main.c` fails with exit code 1:
+
+```
+device.h:96:41: error: '__device_dts_ord_DT_N_ALIAS_led0_P_gpios_IDX_0_PH_ORD' undeclared here (not in a function)
+  ... from gpio.h:341 DEVICE_DT_GET(DT_GPIO_CTLR_BY_IDX(...)) ... main.c:8 GPIO_DT_SPEC_GET(LED0_NODE, gpios)
+devicetree.h:237:32: error: 'DT_N_ALIAS_led0_P_gpios_IDX_0_VAL_pin' undeclared here (not in a function);
+  did you mean 'DT_N_S_leds_S_led_0_P_gpios_IDX_0_VAL_pin'?
+```
+
+Evidence, read with `grep` on the build output:
+
+- `build_u4/zephyr/zephyr.dts`: `aliases` has `eeprom-0`, `i2c-0`, `spi-0` and `rtc`,
+  and no `led0`. The node `led0: demo_led: led_0` is still there with
+  `gpios = < &emul_gpio 0xa 0x0 >`.
+- `devicetree_generated.h`: `DT_N_ALIAS_led0` occurs 0 times. `DT_N_ALIAS_eeprom_0`,
+  `_i2c_0`, `_rtc` and `_spi_0` are defined. `DT_N_NODELABEL_led0` is
+  `DT_N_S_leds_S_led_0`, and `DT_N_S_leds_S_led_0_P_gpios_IDX_0_VAL_pin` is 10.
+- Binding (`gpio-leds.yaml`, read in Phase 2): the child node needs only `gpios`, and it
+  has it. Bindings say nothing about aliases, so dtc and the binding check have no
+  reason to fail. The first stage that notices is the C compiler.
+
+Cause: the `led0` alias is deleted, so `DT_ALIAS(led0)` pastes into the token
+`DT_N_ALIAS_led0`, which the generator never defined. Every macro that `GPIO_DT_SPEC_GET`
+builds from it, `..._P_gpios_IDX_0_PH_ORD` and `..._VAL_pin`, is then undeclared. The
+LED node and its controller are fine. The fix is to restore the alias, or to point the
+code at the node another way, such as `DT_NODELABEL(demo_led)`. The compiler's "did you
+mean" names exactly that node.
+
+Then `rm -rf apps/mcp_demo/build_u4`. `git status` was clean apart from the log and the
+RFC.
