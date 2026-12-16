@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    },
+    "zephyr-tree": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "--mount", "type=volume,src=zephyr-sdks,dst=/sdks,readonly",
+        "mcp/filesystem",
+        "/sdks/v4.4.0/zephyr/doc",
+        "/sdks/v4.4.0/zephyr/include",
+        "/sdks/v4.4.0/zephyr/dts/bindings",
+        "/sdks/v4.4.0/zephyr/boards"
+      ]
+    }
+  }
+}

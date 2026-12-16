@@ -332,7 +332,7 @@ session's result when it reports back.
 | Phase | Session | Work | Done when |
 |---|---|---|---|
 | 0 Preflight | A | Run the [build command](#build-command) on the existing `apps/emul-shell-gpio` for `native_sim/native` and `esp32s3_devkitc/esp32s3/procpu --no-sysbuild`, and run Twister on `apps/`. Done, see [Phase 0 result](#phase-0-result) | Both builds and Twister pass on v4.4.0 |
-| 1 Config | A | Ask before each image pull in [Before you start](#before-you-start). Write `.mcp.json`. Remove the broken user-level `zephyr-docs` entry with `claude mcp remove zephyr-docs -s user` | File written, images pulled |
+| 1 Config | A | Done, see [Phase 1 result](#phase-1-result). Ask before each image pull in [Before you start](#before-you-start). Write `.mcp.json`. Remove the broken user-level `zephyr-docs` entry with `claude mcp remove zephyr-docs -s user` | File written, images pulled |
 | 2 MCP smoke test | B (new) | Approve the project servers. `/mcp` shows both connected. One context7 query for `/zephyrproject-rtos/zephyr/v4.4.0`, noting which version it served, and one `zephyr-tree` file read | Both return real content, and the served context7 version is recorded |
 | 3 Build the app | B | U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
 | 4 Inspect | B | U3 and U4 | The report matches the files. The U4 cause is named correctly |
@@ -347,6 +347,19 @@ Phase 0 first ran as a bump to v4.4.2. Locally, `emul-shell-gpio` built for both
 and Twister passed. After the push, CI's Renode workflow failed because the v4.4.2 image
 has no Renode, so the bump was reverted. The same checks then ran again on v4.4.0, with
 the results in the commit that reverted it.
+
+### Phase 1 result
+
+- `mcp/filesystem` (created 2025-06-16, runs `node /app/dist/index.js` as root) and
+  `python:3.12-slim` are pulled.
+- A direct MCP probe of the `zephyr-tree` command started the server, listed its tools
+  and read `/sdks/v4.4.0/zephyr/dts/bindings/led/gpio-leds.yaml`. The server also
+  offers write tools, such as `write_file` and `edit_file`, which fail on the read-only
+  mount.
+- `.mcp.json` is written as designed. `claude mcp list` shows `zephyr-tree` as
+  "Pending approval" until a session approves it, and shows one `context7`, connected,
+  which is the keyed local-scope entry.
+- The user-level `zephyr-docs` server is removed with `claude mcp remove zephyr-docs -s user`.
 
 ## Acceptance
 
