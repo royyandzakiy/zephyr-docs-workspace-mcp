@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft |
+| Status | Implemented |
 | Date | 2026-12-15 |
 | Scope | this repo only, plus one user-level cleanup that needs approval |
 | Zephyr | v4.4.0, Zephyr SDK 1.0.1 |
@@ -336,7 +336,7 @@ session's result when it reports back.
 | 2 MCP smoke test | B (new) | Done, see [Phase 2 result](#phase-2-result). Approve the project servers. `/mcp` shows both connected. One context7 query for `/zephyrproject-rtos/zephyr/v4.4.0`, noting which version it served, and one `zephyr-tree` file read | Both return real content, and the served context7 version is recorded |
 | 3 Build the app | B | Done, see [Phase 3 result](#phase-3-result). U1 and U2, then write `apps/mcp_demo`, format it, build both boards, run `native_sim`. Append the `CLAUDE.md` section | Both builds pass. `zephyr.exe --stop_at=5` prints about 5 toggle lines. Twister passes on `apps/`. The lint check passes |
 | 4 Inspect | B | Done, see [Phase 4 result](#phase-4-result). U3 and U4 | The report matches the files. The U4 cause is named correctly |
-| 5 Guide | C (new) | Write `docs/guides/mcp-workflow.md` from what actually ran in Phases 0 to 4, including the version bump checklist and the Linux ownership note. Then follow it in a fresh session as a check | A fresh session follows the guide and reaches Phase 4's result without help |
+| 5 Guide | C (new) | Done, see [Phase 5 result](#phase-5-result). Write `docs/guides/mcp-workflow.md` from what actually ran in Phases 0 to 4, including the version bump checklist and the Linux ownership note. Then follow it in a fresh session as a check | A fresh session follows the guide and reaches Phase 4's result without help |
 
 The guide is written last on purpose, so that it holds commands that ran, not this
 RFC's guesses.
@@ -427,6 +427,20 @@ the results in the commit that reverted it.
   not cover aliases. Cause: the missing alias, not the node, controller or binding. The
   compiler's "did you mean `DT_N_S_leds_S_led_0_P_gpios_IDX_0_VAL_pin`" points at the
   intact node. `build_u4` was deleted afterwards.
+
+### Phase 5 result
+
+- Session C wrote `docs/guides/mcp-workflow.md`. Its usage limit stopped it after it had
+  checked `claude mcp list`, one context7 query, three `zephyr-tree` calls, and the
+  PowerShell forms of the `native_sim` build and run. It corrected one line, the last
+  line of the build output.
+- Session A ran the rest of the guide's commands as written, in their Git Bash form:
+  the `native_sim` build (`[105/105]`, exit 0), the `native_sim` run (five LED lines,
+  "Stopped at 5.010s"), the ESP32-S3 build (overlay found, `FLASH: 136400 B`, 1.63%),
+  Twister on `apps/` (2 of 2 configurations passed), the lint check (`LINT_OK`), and
+  the U3 grep (pins 10 and 14, `DT_N_ALIAS_led0` is `DT_N_S_leds_S_led_0` in both).
+  Every output matched the guide, so it needed no further change.
+- `docs/README.md` indexes `guides/mcp-workflow.md`.
 
 ## Acceptance
 
