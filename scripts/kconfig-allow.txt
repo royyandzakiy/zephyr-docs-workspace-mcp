@@ -1,0 +1,3 @@
+# CONFIG_ names that are right to mention although Zephyr does not define them.
+# One name per line, then the reason.
+USB_ACM    Linux kernel option for the WSL kernel, docs/setup/flash-monitor.md

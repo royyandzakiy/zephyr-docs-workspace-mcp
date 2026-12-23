@@ -11,6 +11,9 @@ twister-out*/
 **/__pycache__/
 **/.pytest_cache/
 
+# Zephyr option names, cached by scripts/check_kconfig.py
+.cache/
+
 # Local only
 .env
 .claude/settings.local.json

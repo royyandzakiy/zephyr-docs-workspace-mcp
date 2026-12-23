@@ -22,6 +22,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Here and not in lint.yml, because it reads the Kconfig files in the image.
+      - name: Check CONFIG_ names against Kconfig
+        run: |
+          python3 -m unittest discover scripts
+          python3 scripts/check_kconfig.py
+
       - name: Run every suite on native_sim
         run: west twister -T apps/ -p native_sim
 

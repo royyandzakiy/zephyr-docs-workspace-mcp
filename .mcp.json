@@ -10,10 +10,7 @@
         "run", "-i", "--rm",
         "--mount", "type=volume,src=zephyr-sdks,dst=/sdks,readonly",
         "mcp/filesystem",
-        "/sdks/v4.4.0/zephyr/doc",
-        "/sdks/v4.4.0/zephyr/include",
-        "/sdks/v4.4.0/zephyr/dts/bindings",
-        "/sdks/v4.4.0/zephyr/boards"
+        "/sdks/v4.4.0/zephyr"
       ]
     }
   }

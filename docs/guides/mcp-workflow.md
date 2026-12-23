@@ -79,20 +79,24 @@ Committed in the repo root, so every clone gets both servers:
         "run", "-i", "--rm",
         "--mount", "type=volume,src=zephyr-sdks,dst=/sdks,readonly",
         "mcp/filesystem",
-        "/sdks/v4.4.0/zephyr/doc",
-        "/sdks/v4.4.0/zephyr/include",
-        "/sdks/v4.4.0/zephyr/dts/bindings",
-        "/sdks/v4.4.0/zephyr/boards"
+        "/sdks/v4.4.0/zephyr"
       ]
     }
   }
 }
 ```
 
-`zephyr-tree` sees only those four folders. Paths passed to it are container paths such
-as `/sdks/v4.4.0/zephyr/include/...`, not the `/workdir/zephyr-sdks/...` paths the build
-container uses. SoC `.dtsi` files under `dts/` are outside it; read them from a built
-`zephyr.dts` instead.
+`zephyr-tree` sees the whole Zephyr tree, because Kconfig files are spread over all of it.
+The modules next to it are outside. Paths passed to it are container paths such as
+`/sdks/v4.4.0/zephyr/include/...`, not the `/workdir/zephyr-sdks/...` paths the build
+container uses.
+
+### OpenCode
+
+`opencode.json` holds the same two servers for OpenCode, and
+`.opencode/plugins/check-kconfig.js` runs the Kconfig check from section 3 after every
+file edit and shell command. Start Docker Desktop first here too. OpenCode remembers a
+server that failed to start, so check with `opencode mcp list`.
 
 ### Approve the project servers
 
@@ -127,8 +131,8 @@ with a key, because the local entry replaces the project one.
 `zephyr-tree` can still show "⏸ Pending approval" here after a session has approved and
 used it, because the approval is recorded per client. Inside a session, `/mcp` is the
 check that counts: both servers must show as connected. As a last check, ask Claude to
-call `list_allowed_directories` on `zephyr-tree`; it should print the four `/sdks/...`
-folders above.
+call `list_allowed_directories` on `zephyr-tree`; it should print
+`/sdks/v4.4.0/zephyr`.
 
 ## 3. Commands
 
@@ -271,6 +275,27 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/src" -w /src python:3.12-slim 
 ```
 
 Prints `LINT_OK` when clean, and the offending lines otherwise.
+
+### Check CONFIG_ names
+
+A build stops on an unknown option that is set in a `.conf`. It says nothing about one in
+a comment, a doc or an answer. This checks every `CONFIG_` name in the repo against the
+Kconfig files of the Zephyr version in `.mcp.json`:
+
+```powershell
+python scripts/check_kconfig.py
+```
+
+It prints nothing when clean. The first run reads the `zephyr-sdks` volume and caches the
+names in `.cache/`. `tests.yml` runs the same check. To see where an option is defined:
+
+```powershell
+python scripts/check_kconfig.py --show CONFIG_ASSERT
+```
+
+It proves that a name exists, not that a claim about it is right. For a default or a
+dependency, open the printed file in `zephyr-tree`. A name that is right to mention but is
+not a Zephyr option goes in `scripts/kconfig-allow.txt` with its reason.
 
 ## 4. Use cases
 
@@ -458,7 +483,8 @@ the build uses another, and nothing fails loudly:
 | `.github/workflows/build.yml` | CI image tag |
 | `.github/workflows/renode.yml` | CI image tag |
 | `.github/workflows/tests.yml` | CI image tag |
-| `.mcp.json` | `zephyr-tree` mount paths |
+| `.mcp.json` | `zephyr-tree` mount path, also read by `scripts/check_kconfig.py` |
+| `opencode.json` | the same mount path for OpenCode |
 | `CLAUDE.md` | "Looking things up", including the context7 library ID |
 
 Also update the commands in this guide. Then:
@@ -476,7 +502,7 @@ Also update the commands in this guide. Then:
 |---|---|
 | `zephyr-tree` fails at session start with "Connection closed" | Docker Desktop was not running when Claude Code started. Start Docker, then start a new session. |
 | `zephyr-tree` shows "Pending approval" | The project server is not approved yet. Start Claude Code in the repo and approve it. `claude mcp list` can keep showing this after a session has approved it, so check with `/mcp` inside a session. |
-| `zephyr-tree` returns "Access denied" or no such file | The path is outside the four mounted folders, or uses `/workdir/zephyr-sdks/...` instead of `/sdks/...`. |
+| `zephyr-tree` returns "Access denied" or no such file | The path is outside `/sdks/v4.4.0/zephyr`, or uses `/workdir/zephyr-sdks/...` instead of `/sdks/...`. |
 | A `zephyr-tree` read lands in a saved file instead of inline | The file is large, like `gpio.h`. Have Claude grep the saved file, or grep the volume directly (U1). |
 | context7 does not say which version it served | It never does. Check each snippet's source URL: `blob/v4.4.0/...` is v4.4.0, `llms.txt` has no version. Confirm in `zephyr-tree`. Passing `version` changes nothing. |
 | context7 returns HTTP 429 | The keyless rate limit. Add a key (section 2). |

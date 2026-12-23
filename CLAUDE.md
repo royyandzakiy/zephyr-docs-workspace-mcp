@@ -49,7 +49,12 @@ run, and that rotation fails on the Windows bind mount with
 Zephyr moves fast and memory is often a version behind. This repo builds against
 v4.4.0, and two MCP servers in `.mcp.json` cover it. Before writing firmware code:
 
-- **APIs and Kconfig:** ask `context7` for library `/zephyrproject-rtos/zephyr/v4.4.0`,
+- **Kconfig:** run `python scripts/check_kconfig.py --show NAME` before you name any
+  `CONFIG_` option, in code, a comment or an answer. It prints the file and line that define
+  it. Open that place in `zephyr-tree` before you say what the option defaults to or depends
+  on, and give the file and line with the claim. A build does not catch a made-up name in a
+  comment, so run `python scripts/check_kconfig.py` before you say you are done.
+- **APIs:** ask `context7` for library `/zephyrproject-rtos/zephyr/v4.4.0`,
   then confirm the exact signature in `zephyr-tree` under `include/`. context7 does not
   say which version it served, and its general examples carry no version, so the
   `zephyr-tree` check is not optional.
